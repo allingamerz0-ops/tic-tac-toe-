@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Neon Tic Tac Toe - Hard AI</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body {
+  margin:0; padding:0; background:linear-gradient(135deg,#8e2de2,#4a00e0); font-family:Poppins,sans-serif;
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-start; min-height:100vh; overflow:hidden;
+}
+#gameHeader {
+  display:flex; justify-between; align-items:center; width:100%; padding:8px 15px; color:white; font-weight:bold; font-size:16px;
+}
+#playerLevelContainer { display:flex; align-items:center; justify-content:center; flex:1; }
+#levelBarContainer { width:100px; height:8px; background:rgba(255,255,255,0.2); border-radius:6px; margin-left:5px; }
+#levelBar { height:100%; width:0%; border-radius:6px; background:linear-gradient(to right,#ff4d4d,#4d94ff); transition:width 0.5s ease; }
+#footer { width:100%; padding:5px 15px; display:flex; justify-content:center; align-items:center; position:fixed; bottom:0; }
+#footerLevel { flex:1; height:10px; background:rgba(255,255,255,0.2); border-radius:6px; margin:0 10px; }
+#footerLevelBar { height:100%; width:0%; border-radius:6px; background:linear-gradient(to right,#ff4d4d,#4d94ff); transition:width 0.5s ease; }
+#gameBoard { display:grid; grid-template-columns:repeat(3,1fr); grid-gap:5px; width:64vw; max-width:320px; aspect-ratio:1/1; margin-top:20px; }
+.cell { background:rgba(255,255,255,0.1); display:flex; align-items:center; justify-content:center; font-size:3rem; font-weight:bold; border-radius:8px; cursor:pointer; transition:all 0.3s ease; position:relative; }
+.cell:hover { transform:scale(1.1); }
+.x-mark { color:#ff4d4d; text-shadow:0 0 8px #ff4d4d,0 0 16px #ff8080; }
+.o-mark { color:#4d94ff; text-shadow:0 0 8px #4d94ff,0 0 16px #80b3ff; }
+#winningLine { position:absolute; height:4px; background:#fff; top:0; left:0; transform-origin:center; display:none; z-index:10; border-radius:2px; box-shadow:0 0 12px #fff; transition:all 0.5s ease; }
+.modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); justify-content:center; align-items:center; z-index:9999; }
+.modalContent { background:white; padding:20px; border-radius:12px; text-align:center; }
+.modalContent button { margin-top:10px; font-weight:bold; cursor:pointer; }
+.confetti { position:fixed; width:8px; height:8px; pointer-events:none; animation:fall linear forwards; z-index:999; }
+@keyframes fall {0%{transform:translateY(-10px) rotate(0deg);}100%{transform:translateY(100vh) rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div id="gameHeader">
+  <div>By Prince Studio</div>
+  <div id="playerLevelContainer">
+    Lvl <span id="playerLevel">1</span>
+    <div id="levelBarContainer"><div id="levelBar"></div></div>
+  </div>
+  <div id="settingsBtn" style="font-size:14px; cursor:pointer;">⚙️</div>
+</div>
+
+<!-- Game Board -->
+<div id="gameScreen">
+  <div id="gameBoard"></div>
+  <div id="winningLine"></div>
+  <button id="restartBtn" class="bg-white text-red-600 px-5 py-2 rounded-lg mt-5 hover:bg-red-100 transition">Restart</button>
+</div>
+
+<!-- Footer XP bar -->
+<div id="footer">
+  XP Progress
+  <div id="footerLevel"><div id="footerLevelBar"></div></div>
+</div>
+
+<!-- Winner Modal -->
+<div id="winnerModal" class="modal flex">
+  <div class="modalContent">
+    <h2 id="winnerText" class="text-xl font-bold mb-3"></h2>
+    <button id="closeModal" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 transition">Close</button>
+  </div>
+</div>
+
+<!-- Reward Modal -->
+<div id="rewardModal" class="modal flex">
+  <div class="modalContent">
+    <h2 class="text-xl font-bold mb-3">🎉 Congratulations! 🎉</h2>
+    <p>You reached Level 150! Claim your reward!</p>
+    <button id="closeReward" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 transition mt-3">Close</button>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="modal flex">
+  <div class="modalContent">
+    <h3 class="text-lg font-bold mb-3">Settings</h3>
+    <label class="flex items-center mb-2"><input type="checkbox" id="soundToggle" checked class="mr-2"> Sound</label>
+    <label class="flex items-center mb-2"><input type="checkbox" id="musicToggle" checked class="mr-2"> Music</label>
+    <button id="closeSettings" class="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 transition mt-2">Close</button>
+  </div>
+</div>
+
+<!-- Audio -->
+<audio id="clickSound" src="https://freesound.org/data/previews/256/256113_3263906-lq.mp3"></audio>
+<audio id="winSound" src="https://freesound.org/data/previews/276/276034_5121236-lq.mp3"></audio>
+<audio id="drawSound" src="https://freesound.org/data/previews/322/322664_4927658-lq.mp3"></audio>
+<audio id="bgMusic" src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" loop></audio>
+
+<script>
+const gameBoard=document.getElementById('gameBoard');
+const restartBtn=document.getElementById('restartBtn');
+const winnerModal=document.getElementById('winnerModal');
+const winnerText=document.getElementById('winnerText');
+const closeModal=document.getElementById('closeModal');
+const rewardModal=document.getElementById('rewardModal');
+const closeReward=document.getElementById('closeReward');
+const settingsBtn=document.getElementById('settingsBtn');
+const settingsModal=document.getElementById('settingsModal');
+const closeSettings=document.getElementById('closeSettings');
+const soundToggle=document.getElementById('soundToggle');
+const musicToggle=document.getElementById('musicToggle');
+const playerLevelSpan=document.getElementById('playerLevel');
+const levelBar=document.getElementById('levelBar');
+const footerLevelBar=document.getElementById('footerLevelBar');
+const winningLine=document.getElementById('winningLine');
+const bgMusic=document.getElementById('bgMusic');
+const clickSound=document.getElementById('clickSound');
+const winSound=document.getElementById('winSound');
+const drawSound=document.getElementById('drawSound');
+
+let board=Array(9).fill('');
+let player='X', ai='O';
+let gameActive=false;
+let soundOn=true, musicOn=true;
+let playerLevel=1, playerXP=0;
+const xpPerGame=15, xpPerLevel=100;
+let gameCount=0, aiWinsInCycle=0;
+
+// Winning patterns
+const winPatterns=[
+  [0,1,2],[3,4,5],[6,7,8],
+  [0,3,6],[1,4,7],[2,5,8],
+  [0,4,8],[2,4,6]
+];
+
+// Settings
+settingsBtn.addEventListener('click',()=>settingsModal.style.display='flex');
+closeSettings.addEventListener('click',()=>settingsModal.style.display='none');
+soundToggle.addEventListener('change',e=>soundOn=e.target.checked);
+musicToggle.addEventListener('change',e=>{
+  musicOn=e.target.checked;
+  if(musicOn && gameActive) bgMusic.play(); else bgMusic.pause();
+});
+
+// Initialize game
+window.addEventListener('load',()=>{ startGame(); });
+function startGame(){ createBoard(); gameActive=true; }
+
+// Create Board
+function createBoard(){
+  gameBoard.innerHTML='';
+  board.forEach((_,i)=>{
+    const cell=document.createElement('div');
+    cell.classList.add('cell');
+    cell.dataset.index=i;
+    cell.addEventListener('click',handlePlayerMove);
+    gameBoard.appendChild(cell);
+  });
+}
+
+// Player Move
+function handlePlayerMove(e){
+  if(!gameActive) return;
+  const idx=e.currentTarget.dataset.index;
+  if(board[idx]) return;
+  if(soundOn) clickSound.play();
+  placeMark(idx,player);
+
+  const winPattern = checkWinner(player);
+  if(winPattern){
+    addXP(); showWinner('You Win!', winPattern); confettiEffect(); gameActive=false; gameCount++; return;
+  }
+  if(!board.includes('')){ showWinner("It's a Draw!"); if(soundOn) drawSound.play(); gameActive=false; gameCount++; return; }
+  setTimeout(aiMove,400);
+}
+
+// Place mark
+function placeMark(idx,mark){
+  board[idx]=mark;
+  const cell=gameBoard.children[idx];
+  cell.textContent=mark;
+  cell.classList.add(mark==='X'?'x-mark':'o-mark');
+}
+
+// AI Move with smarter logic
+function aiMove(){
+  if(!gameActive) return;
+  let idx=findBestMove(ai,player);
+  placeMark(idx,ai);
+  if(soundOn) clickSound.play();
+  const winPattern = checkWinner(ai);
+  if(winPattern){ showWinner("I won't let you win!",winPattern); if(soundOn) winSound.play(); gameActive=false; gameCount++; return; }
+  if(!board.includes('')){ showWinner("It's a Draw!"); if(soundOn) drawSound.play(); gameActive=false; gameCount++; return; }
+}
+
+// AI priority move: win > block > center > corners > sides
+function findBestMove(aiMark,playerMark){
+  let empty=board.map((v,i)=>v===''?i:null).filter(v=>v!==null);
+  // Check win
+  for(let p of winPatterns){ const line=[board[p[0]],board[p[1]],board[p[2]]]; if(line.filter(x=>x===aiMark).length===2 && line.includes('')) return p[line.indexOf('')]; }
+  // Block player
+  for(let p of winPatterns){ const line=[board[p[0]],board[p[1]],board[p[2]]]; if(line.filter(x=>x===playerMark).length===2 && line.includes('')) return p[line.indexOf('')]; }
+  // Center
+  if(board[4]==='') return 4;
+  // Corners
+  const corners=[0,2,6,8].filter(i=>board[i]==='');
+  if(corners.length>0) return corners[Math.floor(Math.random()*corners.length)];
+  // Sides
+  const sides=[1,3,5,7].filter(i=>board[i]==='');
+  return sides[Math.floor(Math.random()*sides.length)];
+}
+
+// Check Winner
+function checkWinner(mark){
+  for(let p of winPatterns){ if(board[p[0]]===mark && board[p[1]]===mark && board[p[2]]===mark) return p; }
+  return null;
+}
+
+// Winner modal
+function showWinner(msg,pattern){
+  winnerText.textContent=msg;
+  winnerModal.style.display='flex';
+  if(pattern) showWinningLine(pattern);
+}
+closeModal.addEventListener('click',()=>{ winnerModal.style.display='none'; winningLine.style.display='none'; });
+
+// Restart
+restartBtn.addEventListener('click',()=>{ board=Array(9).fill(''); createBoard(); gameActive=true; winningLine.style.display='none'; });
+
+// XP
+function addXP(){
+  playerXP += xpPerGame;
+  if(playerXP>=xpPerLevel){ playerXP-=xpPerLevel; playerLevel++; if(playerLevel>=150) rewardModal.style.display='flex'; }
+  playerLevelSpan.textContent = playerLevel;
+  levelBar.style.width = Math.min(100,(playerXP/xpPerLevel)*100)+'%';
+  footerLevelBar.style.width = levelBar.style.width;
+}
+
+// Close reward
+closeReward.addEventListener('click',()=>rewardModal.style.display='none');
+
+// Confetti
+function confettiEffect(){
+  for(let i=0;i<80;i++){
+    const conf=document.createElement('div');
+    conf.classList.add('confetti');
+    conf.style.left=Math.random()*window.innerWidth+'px';
+    conf.style.backgroundColor=`hsl(${Math.random()*360},100%,50%)`;
+    conf.style.animationDuration=(Math.random()*2+1)+'s';
+    document.body.appendChild(conf);
+    setTimeout(()=>conf.remove(),3000);
+  }
+}
+
+// Winning line
+function showWinningLine(pattern){
+  const a=pattern[0],c=pattern[2];
+  const dx=(c%3)-(a%3), dy=Math.floor(c/3)-Math.floor(a/3);
+  let angle=0, length=0;
+  if(dy===0){ angle=0; length=100; }
+  else if(dx===0){ angle=90; length=100; }
+  else if(dx>0 && dy>0){ angle=45; length=141; }
+  else if(dx<0 && dy>0){ angle=-45; length=141; }
+  winningLine.style.width=length+'px';
+  winningLine.style.height='4px';
+  winningLine.style.top=gameBoard.children[a].offsetTop + gameBoard.offsetTop + gameBoard.children[a].offsetHeight/2 - 2 +'px';
+  winningLine.style.left=gameBoard.children[a].offsetLeft + gameBoard.offsetLeft +'px';
+  winningLine.style.transform=`rotate(${angle}deg)`;
+  winningLine.style.display='block';
+}
+</script>
+</body>
+</html>
